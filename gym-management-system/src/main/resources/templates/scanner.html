@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Gym Scanner</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body{
+    background:#020617;
+    color:white;
+    text-align:center;
+    font-family:sans-serif;
+    transition: background 0.3s;
+}
+
+#reader{
+    width:320px;
+    margin:auto;
+}
+
+.success{ background:green !important; }
+.fail{ background:red !important; }
+
+#msg{
+    margin-top:20px;
+    font-size:22px;
+}
+
+#dashboard{
+    margin-top:40px;
+    max-width:500px;
+    margin-left:auto;
+    margin-right:auto;
+    text-align:left;
+    font-size:18px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🏋️ Scan Member QR</h2>
+
+<div id="reader"></div>
+<div id="msg"></div>
+
+<div id="dashboard">
+    <h3>Recent Scans</h3>
+    <ul id="recentList"></ul>
+</div>
+
+<script>
+const API = "http://localhost:8080";
+const msg = document.getElementById("msg");
+const recentList = document.getElementById("recentList");
+
+let scanner;
+
+// 🔥 start scanner
+function startScanner(){
+    scanner = new Html5QrcodeScanner("reader", {
+        fps: 10,
+        qrbox: 250
+    });
+    scanner.render(onScanSuccess);
+}
+
+// 🔥 scan success
+function onScanSuccess(decodedText){
+
+    // 🛑 STOP SCANNER IMMEDIATELY
+    scanner.clear().then(() => {
+
+        fetch(`${API}/attendance/scan`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "qr=" + encodeURIComponent(decodedText)
+        })
+        .then(res => res.text())
+        .then(res => {
+
+            if(res.startsWith("WELCOME")){
+                document.body.className = "success";
+                msg.innerHTML = "✅ " + res;
+                addToDashboard(res);
+            }
+            else if(res === "DENIED_EXPIRED"){
+                document.body.className = "fail";
+                msg.innerHTML = "❌ Membership Expired";
+                addToDashboard("❌ Expired: " + decodedText);
+            }
+            else{
+                document.body.className = "fail";
+                msg.innerHTML = "❌ Access Denied";
+                addToDashboard("❌ Denied: " + decodedText);
+            }
+
+            // 🔁 restart scanner after 3s
+            setTimeout(() => {
+                document.body.className = "";
+                msg.innerHTML = "";
+                startScanner();
+            }, 3000);
+
+        })
+        .catch(err => {
+            console.error("Scan error:", err);
+            msg.innerHTML = "❌ Server Error";
+
+            setTimeout(startScanner, 2000);
+        });
+
+    }).catch(err => {
+        console.error("Scanner clear error:", err);
+    });
+}
+
+// dashboard list
+function addToDashboard(text){
+    const li = document.createElement("li");
+    li.textContent = text;
+    recentList.prepend(li);
+
+    if(recentList.children.length > 10){
+        recentList.removeChild(recentList.lastChild);
+    }
+}
+
+// 🚀 INIT
+startScanner();
+</script>
+
+</body>
+</html>
